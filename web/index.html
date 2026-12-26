@@ -171,6 +171,14 @@ input[type=date],input[type=time]{min-width:0}
 <div id="dlg" role="dialog" aria-modal="true"><form id="form" novalidate></form></div>
 <div class="toast" id="toast" role="status" hidden><span id="tmsg"></span><button data-act="undo" id="undo">Undo</button></div>
 
+<script>
+/* If anything stops the app from starting, say what, in place of "Loading". */
+var started=false;
+function startupError(m){var s=document.getElementById('sub');if(!started&&s){s.style.color='#ff6b60';s.textContent='Could not start: '+m}}
+window.addEventListener('error',function(e){startupError((e.message||'unknown error')+' (line '+(e.lineno||'?')+':'+(e.colno||'?')+')')});
+window.addEventListener('unhandledrejection',function(e){startupError(String(e.reason&&e.reason.message||e.reason))});
+setTimeout(function(){var s=document.getElementById('sub');if(!started&&s&&s.textContent.indexOf('Could not')<0)startupError('no error was reported. engine '+typeof makePlan+', saved '+typeof window.__saved)},4000);
+</script>
 <script id="engine">
 /* Pure scheduling code: no DOM. Times are minutes from midnight; days are 'YYYY-MM-DD' in local time. */
 const pad=n=>String(n).padStart(2,'0');
@@ -308,7 +316,7 @@ function zoned(y,mo,d,h,mi,tz){
     const f=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'});
     const off=t=>{const p=Object.fromEntries(f.formatToParts(t).map(x=>[x.type,+x.value]));return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-t};
     return new Date(u-off(u-off(u)));
-  }catch{return new Date(y,mo-1,d,h,mi)}
+  }catch(_){return new Date(y,mo-1,d,h,mi)}
 }
 function parseICS(txt,today){
   const L=txt.replace(/\r?\n[ \t]/g,'').split(/\r?\n/),raw=[];let v=null,deep=0;
@@ -365,7 +373,7 @@ function parseICS(txt,today){
 }
 </script>
 <script>
-{
+(function(){
 const $=i=>document.getElementById(i),h=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],ORDER=[1,2,3,4,5,6,0];
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);
@@ -386,7 +394,7 @@ const today=()=>ds(new Date());
 const task=id=>S.todos.tasks.find(t=>t.id===id);
 
 /* ---- storage ---- */
-const local={get(k){if(NATIVE)return(window.__saved||{})[k]||null;try{return JSON.parse(localStorage.getItem('bmw-'+k))}catch{return null}},set(k){if(NATIVE)return NATIVE.postMessage({t:'save',k,v:JSON.stringify(S[k])});try{localStorage.setItem('bmw-'+k,JSON.stringify(S[k]))}catch{toast('This browser would not save that change.')}}};
+const local={get(k){if(NATIVE)return(window.__saved||{})[k]||null;try{return JSON.parse(localStorage.getItem('bmw-'+k))}catch(_){return null}},set(k){if(NATIVE)return NATIVE.postMessage({t:'save',k,v:JSON.stringify(S[k])});try{localStorage.setItem('bmw-'+k,JSON.stringify(S[k]))}catch(_){toast('This browser would not save that change.')}}};
 function flush(k){local.set(k);if(k!=='chat')remind()}
 /* The next 60 things in the coming two weeks, since iOS keeps at most 64 reminders per app. */
 let rt;
@@ -445,7 +453,7 @@ const IC={cal:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="1
   tick:'<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',fix:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4"/></svg>'};
 const HOME=!NATIVE&&navigator.standalone===false?'Before you add anything, tap Share, then Add to Home Screen, and use the app from that icon. Safari can erase data from sites you have not opened for a week.':'';
 const meta=l=>`<span class="meta">${l.filter(x=>x[1]).map(([i,t])=>`<span>${IC[i]||''}${h(t)}</span>`).join('')}</span>`;
-let look='list';try{look=localStorage.getItem('bmw-look')||'list'}catch{}
+let look='list';try{look=localStorage.getItem('bmw-look')||'list'}catch(_){}
 function vDay(){
   const td=today(),mon=monday(day),L=loadOf(day),bl=blocksOn(day),ev=eventsOn(S.schedule.events,day);
   const n=new Date(),nm=n.getHours()*60+n.getMinutes();
@@ -837,7 +845,7 @@ const SUBMIT={
     if(bed===0)bed=1440;if(bed-wake<60)return err('End of day must be later than the start, up to midnight.');
     if(commit('Hours saved. Re-plan to use them.',()=>{S.prefs={wake,bed,gap:+pick('p-gap'),max:+pick('p-max'),remind:NATIVE?+pick('p-rem'):S.prefs.remind}}))shut()},
   import:readSchedule,
-  backup(){let d=null;try{d=JSON.parse($('k-in').value)}catch{}
+  backup(){let d=null;try{d=JSON.parse($('k-in').value)}catch(_){}
     if(!d||!KEYS.every(k=>d[k]&&fit[k](d[k])))return err('That is not a complete backup. Paste all of the copied text.');
     if(commit('Your data is restored.',()=>KEYS.forEach(k=>take(k,d[k]))))shut()},
   review(a){
@@ -922,7 +930,7 @@ const ACT={
   day(e){day=e.dataset.v;render()},wk(e){day=addD(day,+e.dataset.v);render()},
   add(){open(tab==='sched'?'event':'task')},newtask(){open('task')},newevent(){open('event')},prefs(){open('prefs')},import(){picked=[];open('import')},
   task(e){open('task',{id:e.dataset.id})},event(e){open('event',{id:e.dataset.id,day:tab==='day'?day:null})},block(e){open('block',{id:e.dataset.id})},
-  look(e){look=e.dataset.v;try{localStorage.setItem('bmw-look',look)}catch{}vDay.was=null;$('main').scrollTop=0;render()},
+  look(e){look=e.dataset.v;try{localStorage.setItem('bmw-look',look)}catch(_){}vDay.was=null;$('main').scrollTop=0;render()},
   goday(e){tab='day';day=e.dataset.v;vDay.was=null;$('main').scrollTop=0;render()},
   fill(e){tab='buddy';render();bottom();$('b-in').value='What should I do with my open time on '+nice(day)+' from '+clock(+e.dataset.s)+' to '+clock(+e.dataset.e)+'?';grow();$('b-in').focus()},
   quick(e){sayTo(e.textContent)},again(){sayTo('')},
@@ -947,11 +955,11 @@ const ACT={
   wipe(){commit('Schedule cleared.',()=>{S.schedule.events=[]})},
   async export(){
     if(NATIVE)return NATIVE.postMessage({t:'share',v:calendarFile()});
-    const b=new Blob([calendarFile()],{type:'text/calendar'});let f=null;try{f=new File([b],'my-plan.ics',{type:'text/calendar'})}catch{}
+    const b=new Blob([calendarFile()],{type:'text/calendar'});let f=null;try{f=new File([b],'my-plan.ics',{type:'text/calendar'})}catch(_){}
     if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='my-plan.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast('Open the file with Calendar to add your blocks.')},
   backup(){open('backup')},
-  copydata(){const t=$('k-out');t.focus();t.setSelectionRange(0,t.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}toast(ok?'Copied. Paste it into Notes.':'Press and hold the text, then tap Copy.')}
+  copydata(){const t=$('k-out');t.focus();t.setSelectionRange(0,t.value.length);let ok=false;try{ok=document.execCommand('copy')}catch(_){}toast(ok?'Copied. Paste it into Notes.':'Press and hold the text, then tap Copy.')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;
   if(b.dataset.act==='plan'){const was=JSON.stringify(S.plan);ACT.plan.was=()=>{S.plan=JSON.parse(was);flush('plan');render()}}
@@ -968,10 +976,10 @@ setInterval(beat,60000);document.addEventListener('visibilitychange',()=>{if(!do
 /* ---- start: everything is kept in this phone's own storage ---- */
 const fit={schedule:v=>Array.isArray(v.events),todos:v=>Array.isArray(v.tasks),plan:v=>Array.isArray(v.blocks),prefs:v=>v.wake!=null,chat:v=>Array.isArray(v.msgs)};
 const take=(k,v)=>{if(v&&fit[k](v))S[k]=k==='prefs'?{...PREFS,...v}:{...(k==='plan'&&{misses:[]}),...JSON.parse(JSON.stringify(v))}};
-KEYS.forEach(k=>take(k,local.get(k)));ready=true;render();remind();
+KEYS.forEach(k=>take(k,local.get(k)));ready=true;render();started=true;remind();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)remind()});
 if('serviceWorker'in navigator&&/^https/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
-}
+})();
 </script>
 </body>
 </html>
