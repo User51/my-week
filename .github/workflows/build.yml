@@ -1,0 +1,34 @@
+name: Build iPhone app
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and package
+        run: |
+          set -euo pipefail
+          plutil -lint Info.plist
+          APP=Payload/MyWeek.app
+          mkdir -p "$APP"
+          xcrun -sdk iphoneos swiftc -parse-as-library -O -swift-version 5 \
+            -target arm64-apple-ios15.0 -module-name MyWeek App.swift -o "$APP/MyWeek"
+          cp Info.plist "$APP/Info.plist"
+          cp icons/*.png "$APP/"
+          cp -R web "$APP/web"
+          printf 'APPL????' > "$APP/PkgInfo"
+          codesign --force --sign - "$APP"
+          file "$APP/MyWeek"
+          zip -qry MyWeek.ipa Payload
+      - name: Publish the .ipa on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}-${{ github.run_attempt }}" MyWeek.ipa \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "My Week ${{ github.run_number }}" --notes "Open MyWeek.ipa with TrollStore."
